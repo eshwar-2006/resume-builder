@@ -117,7 +117,7 @@ const evaluateJobDescription = (resume: Resume, jobDescription: string) => {
   return { matches, missing, total: jdKeywords.length };
 };
 
-const computeAtsScore = (resume: Resume) => {
+const computeAtsScore = (resume: Resume, template: TemplateOption) => {
   const summaryPoints = resume.personal.summary.trim().length > 20 ? 10 : 0;
   const skillsPoints = Math.min(10, (resume.skills.filter((skill) => skill.trim().length > 0).length / 3) * 10);
   const experiencePoints = resume.experience.length >= 2 ? 20 : resume.experience.length * 10;
@@ -128,7 +128,9 @@ const computeAtsScore = (resume: Resume) => {
   const verbPoints = Math.min(20, verbCount * 4);
   const completionPoints = Math.min(40, Math.round((summaryPoints + skillsPoints + experiencePoints + verbPoints) * 0.5));
 
-  return Math.round(summaryPoints + skillsPoints + experiencePoints + verbPoints + completionPoints);
+  const templateBonus = template === 'Modern' ? 10 : template === 'Classic' ? 5 : 15;
+
+  return Math.round(summaryPoints + skillsPoints + experiencePoints + verbPoints + completionPoints + templateBonus);
 };
 
 const getTemplateClasses = (template: TemplateOption) => {
@@ -217,6 +219,41 @@ const highlightJobDescription = (jobDescription: string, matches: string[]) => {
   });
 };
 
+const calculateJobMatchScore = (job: JobListing, resume: Resume) => {
+  let score = 0;
+
+  // Target job title match
+  if (resume.personal.targetJobTitle && job.title.toLowerCase().includes(resume.personal.targetJobTitle.toLowerCase())) {
+    score += 20;
+  }
+
+  // Skills match
+  const resumeSkills = resume.skills.map(skill => skill.toLowerCase());
+  const jobText = `${job.title} ${job.description}`.toLowerCase();
+  const skillMatches = resumeSkills.filter(skill => jobText.includes(skill)).length;
+  score += skillMatches * 5;
+
+  // Experience keywords match
+  const resumeText = [
+    resume.personal.summary,
+    ...resume.experience.map(exp => `${exp.title} ${exp.description}`),
+  ].join(' ').toLowerCase();
+
+  const jobKeywords = extractKeywords(jobText);
+  const keywordMatches = jobKeywords.filter(keyword => resumeText.includes(keyword)).length;
+  score += keywordMatches * 2;
+
+  // Sector preference (if target job description mentions sector)
+  const targetDesc = resume.personal.targetJobDescription.toLowerCase();
+  if (targetDesc.includes('government') && job.sector === 'Government') {
+    score += 10;
+  } else if (targetDesc.includes('private') && job.sector === 'Private') {
+    score += 10;
+  }
+
+  return score;
+};
+
 export default function Home() {
   const [resume, setResume] = useState<Resume>({
     personal: { name: '', email: '', phone: '', address: '', summary: '', targetJobTitle: '', targetJobDescription: '' },
@@ -234,6 +271,9 @@ export default function Home() {
   const [downloadLoading, setDownloadLoading] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
 
   useEffect(() => {
     try {
@@ -246,6 +286,13 @@ export default function Home() {
     }
   }, []);
 
+  useEffect(() => {
+    const loggedIn = window.localStorage.getItem('loggedIn');
+    if (loggedIn === 'true') {
+      setIsLoggedIn(true);
+    }
+  }, []);
+
   const persistSavedResumes = (items: SavedResume[]) => {
     setSavedResumes(items);
     try {
@@ -255,12 +302,15 @@ export default function Home() {
     }
   };
 
-  const atsScore = useMemo(() => computeAtsScore(resume), [resume]);
+  const atsScore = useMemo(() => computeAtsScore(resume, template), [resume, template]);
   const jdEvaluation = useMemo(() => evaluateJobDescription(resume, jobDescription), [resume, jobDescription]);
-  const availableJobs = useMemo(
-    () => AVAILABLE_JOBS.filter((job) => job.sector === selectedSector),
-    [selectedSector],
-  );
+  const availableJobs = useMemo(() => {
+    const sectorFiltered = AVAILABLE_JOBS.filter((job) => job.sector === selectedSector);
+    return sectorFiltered
+      .map((job) => ({ ...job, matchScore: calculateJobMatchScore(job, resume) }))
+      .sort((a, b) => b.matchScore - a.matchScore)
+      .slice(0, 6); // Show top 6 matches
+  }, [selectedSector, resume]);
 
   const applyJobListing = (job: JobListing) => {
     updatePersonal('targetJobTitle', job.title);
@@ -268,6 +318,16 @@ export default function Home() {
 ${job.description}`);
     setAiStatus(`Loaded an ${job.sector.toLowerCase()} job listing: ${job.title}`);
     window.setTimeout(() => setAiStatus(null), 3000);
+  };
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loginUsername === 'admin' && loginPassword === 'password') {
+      setIsLoggedIn(true);
+      window.localStorage.setItem('loggedIn', 'true');
+    } else {
+      alert('Invalid credentials');
+    }
   };
 
   const saveCurrentResume = () => {
@@ -440,6 +500,47 @@ ${job.description}`);
       setDownloadLoading(false);
     }
   };
+
+  if (!isLoggedIn) {
+    return (
+      <div className="min-h-screen bg-black flex items-center justify-center p-6 text-slate-100">
+        <div className="w-full max-w-md">
+          <div className="rounded-3xl border border-slate-800 bg-black/90 p-8 shadow-xl shadow-black/20">
+            <h1 className="text-2xl font-semibold text-center mb-6">Resume Builder Login</h1>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-sm text-slate-300 mb-2">Username</label>
+                <input
+                  type="text"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                  placeholder="Enter username"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-slate-300 mb-2">Password</label>
+                <input
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-slate-100 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                  placeholder="Enter password"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full rounded-3xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+              >
+                Login
+              </button>
+            </form>
+            <p className="text-xs text-slate-500 mt-4 text-center">Demo: admin / password</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-black p-6 text-slate-100">
@@ -824,6 +925,18 @@ ${job.description}`);
                         <div>
                           <p className="text-sm font-semibold">{job.title}</p>
                           <p className="text-xs text-slate-500">{job.employer} • {job.location}</p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-xs text-slate-400">Match:</span>
+                            <div className="flex items-center gap-1">
+                              <div className="w-16 h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-green-500 transition-all"
+                                  style={{ width: `${Math.min(100, (job.matchScore / 50) * 100)}%` }}
+                                ></div>
+                              </div>
+                              <span className="text-xs font-medium text-slate-600">{job.matchScore}</span>
+                            </div>
+                          </div>
                         </div>
                         <button
                           type="button"
