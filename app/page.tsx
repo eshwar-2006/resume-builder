@@ -142,6 +142,63 @@ const getTemplateClasses = (template: TemplateOption) => {
   }
 };
 
+type JobSector = 'Private' | 'Government';
+
+interface JobListing {
+  title: string;
+  employer: string;
+  location: string;
+  description: string;
+  sector: JobSector;
+}
+
+const JOB_SECTORS = ['Private', 'Government'] as const;
+
+const AVAILABLE_JOBS: JobListing[] = [
+  {
+    title: 'Senior Software Engineer',
+    employer: 'Atlas Tech Solutions',
+    location: 'Bengaluru, Karnataka',
+    description: 'Design scalable web platforms, lead cloud migration projects, and collaborate with product teams to execute agile delivery.',
+    sector: 'Private',
+  },
+  {
+    title: 'Product Manager',
+    employer: 'Nexa Innovations',
+    location: 'Hyderabad, Telangana',
+    description: 'Drive product strategy, coordinate cross-functional squads, and deliver customer-focused software releases.',
+    sector: 'Private',
+  },
+  {
+    title: 'Data Analyst',
+    employer: 'Greenfield Finance',
+    location: 'Chennai, Tamil Nadu',
+    description: 'Analyze business data, build reporting dashboards, and support decision-making with actionable insights.',
+    sector: 'Private',
+  },
+  {
+    title: 'Administrative Officer',
+    employer: 'State Government Office',
+    location: 'Bengaluru, Karnataka',
+    description: 'Support office administration, manage public records, and ensure effective communication across departments.',
+    sector: 'Government',
+  },
+  {
+    title: 'Junior Engineer',
+    employer: 'Public Works Department',
+    location: 'Chennai, Tamil Nadu',
+    description: 'Assist in project planning, support field inspections, and contribute to infrastructure quality checks.',
+    sector: 'Government',
+  },
+  {
+    title: 'Finance Assistant',
+    employer: 'Urban Development Authority',
+    location: 'Mumbai, Maharashtra',
+    description: 'Handle budget tracking, process expense reports, and help prepare financial summaries for review.',
+    sector: 'Government',
+  },
+];
+
 const highlightJobDescription = (jobDescription: string, matches: string[]) => {
   const tokens = jobDescription.split(/(\s+)/);
   const matchSet = new Set(matches.map((term) => term.toLowerCase()));
@@ -169,6 +226,7 @@ export default function Home() {
   });
   const [jobDescription, setJobDescription] = useState('');
   const [template, setTemplate] = useState<TemplateOption>('Modern');
+  const [selectedSector, setSelectedSector] = useState<JobSector>('Private');
   const [loadingBulletIndex, setLoadingBulletIndex] = useState<number | null>(null);
   const [polishLoadingIndex, setPolishLoadingIndex] = useState<number | null>(null);
   const [aiStatus, setAiStatus] = useState<string | null>(null);
@@ -199,6 +257,18 @@ export default function Home() {
 
   const atsScore = useMemo(() => computeAtsScore(resume), [resume]);
   const jdEvaluation = useMemo(() => evaluateJobDescription(resume, jobDescription), [resume, jobDescription]);
+  const availableJobs = useMemo(
+    () => AVAILABLE_JOBS.filter((job) => job.sector === selectedSector),
+    [selectedSector],
+  );
+
+  const applyJobListing = (job: JobListing) => {
+    updatePersonal('targetJobTitle', job.title);
+    updatePersonal('targetJobDescription', `${job.employer}, ${job.location}
+${job.description}`);
+    setAiStatus(`Loaded an ${job.sector.toLowerCase()} job listing: ${job.title}`);
+    window.setTimeout(() => setAiStatus(null), 3000);
+  };
 
   const saveCurrentResume = () => {
     const name = saveName.trim() || `Resume ${savedResumes.length + 1}`;
@@ -354,7 +424,9 @@ export default function Home() {
       }
 
       const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
+      const 
+      
+      url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = 'resume.pdf';
@@ -723,6 +795,47 @@ export default function Home() {
                       </div>
                     ))
                   )}
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-base font-semibold text-slate-900">Available jobs</h3>
+                    <p className="mt-1 text-sm text-slate-600">Explore private or government vacancies and autofill your target role.</p>
+                  </div>
+                  <div className="inline-flex rounded-full border border-slate-300 bg-white/90 p-1 text-xs font-semibold text-slate-700">
+                    {JOB_SECTORS.map((sector) => (
+                      <button
+                        key={sector}
+                        type="button"
+                        onClick={() => setSelectedSector(sector)}
+                        className={`rounded-full px-3 py-1 transition ${selectedSector === sector ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}
+                      >
+                        {sector}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-5 space-y-4">
+                  {availableJobs.map((job) => (
+                    <div key={job.title} className="rounded-3xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
+                      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-sm font-semibold">{job.title}</p>
+                          <p className="text-xs text-slate-500">{job.employer} • {job.location}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => applyJobListing(job)}
+                          className="rounded-full bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+                        >
+                          Use this job
+                        </button>
+                      </div>
+                      <p className="mt-3 text-xs leading-5 text-slate-600">{job.description}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
